@@ -887,6 +887,13 @@ hr { border-color:#283744 !important; }
   let cars = [];
   let fuelRecords = [];
   let authMode = 'login';
+  const moneyFormatter = new Intl.NumberFormat('en-EG', {
+    style: 'currency', currency: 'EGP', maximumFractionDigits: 0
+  });
+  const numberFormatter = new Intl.NumberFormat();
+  const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  });
 
   const today = new Date();
   $('fuelDate').value = [
@@ -906,20 +913,12 @@ hr { border-color:#283744 !important; }
   }
 
   function formatMoney(value) {
-    return new Intl.NumberFormat('en-EG', {
-      style: 'currency',
-      currency: 'EGP',
-      maximumFractionDigits: 0
-    }).format(Number(value) || 0);
+    return moneyFormatter.format(Number(value) || 0);
   }
 
   function formatDate(value) {
     if (!value) return '—';
-    return new Date(value + 'T00:00:00').toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    });
+    return dateFormatter.format(new Date(value + 'T00:00:00'));
   }
 
   function showMessage(id, text, type = 'success') {
@@ -1004,7 +1003,7 @@ hr { border-color:#283744 !important; }
 
     const { data, error } = await db
       .from('fuel_records')
-      .select('*')
+      .select('id,date,odometer,liters,total_cost,is_full_tank,fuel_type,station,notes,created_at')
       .eq('user_id', currentUser.id)
       .eq('car_id', carId)
       .order('date', { ascending: true })
@@ -1027,12 +1026,15 @@ hr { border-color:#283744 !important; }
     distance = current full-tank odometer - previous full-tank odometer
     litres = all fuel added after the previous full tank, including this fill-up.
   */
-  function calculateFullTankIntervals() {
-    const sorted = [...fuelRecords].sort((a, b) => {
+  function sortFuelRecords() {
+    return [...fuelRecords].sort((a, b) => {
       const dateCompare = String(a.date).localeCompare(String(b.date));
       if (dateCompare !== 0) return dateCompare;
       return String(a.created_at).localeCompare(String(b.created_at));
     });
+  }
+
+  function calculateFullTankIntervals(sorted) {
 
     const intervals = [];
     let previousFullTank = null;
@@ -1070,13 +1072,13 @@ hr { border-color:#283744 !important; }
       (sum, record) => sum + (Number(record.total_cost) || 0), 0
     );
 
-    const intervals = calculateFullTankIntervals();
-    const totalDistance = intervals.reduce(
-      (sum, interval) => sum + interval.distance, 0
-    );
-    const totalLitres = intervals.reduce(
-      (sum, interval) => sum + interval.litres, 0
-    );
+    const sorted = sortFuelRecords();
+    const intervals = calculateFullTankIntervals(sorted);
+    const totals = intervals.reduce((sum, interval) => ({
+      distance: sum.distance + interval.distance,
+      litres: sum.litres + interval.litres
+    }), { distance: 0, litres: 0 });
+    const { distance: totalDistance, litres: totalLitres } = totals;
 
     const averageEconomy = totalLitres > 0
       ? totalDistance / totalLitres
@@ -1087,10 +1089,10 @@ hr { border-color:#283744 !important; }
       : '—';
 
     $('fuelSpending').textContent = formatMoney(totalSpending);
-    $('fuelDistance').textContent = Math.round(totalDistance).toLocaleString();
+    $('fuelDistance').textContent = numberFormatter.format(Math.round(totalDistance));
 
     renderInsights(intervals, averageEconomy, totalSpending, totalDistance);
-    renderFuelHistory();
+    renderFuelHistory(sorted);
   }
 
   function renderInsights(intervals, averageEconomy, totalSpending, totalDistance) {
@@ -1144,24 +1146,20 @@ hr { border-color:#283744 !important; }
     ).join('');
   }
 
-  function renderFuelHistory() {
+  function renderFuelHistory(sortedRecords) {
     if (!fuelRecords.length) {
       $('fuelHistory').innerHTML =
         '<div class="empty">No fuel records yet.<br>Your fill-ups will appear here.</div>';
       return;
     }
 
-    const sorted = [...fuelRecords].sort((a, b) => {
-      const dateCompare = String(b.date).localeCompare(String(a.date));
-      if (dateCompare !== 0) return dateCompare;
-      return String(b.created_at).localeCompare(String(a.created_at));
-    });
+    const sorted = [...sortedRecords].reverse();
 
     $('fuelHistory').innerHTML = sorted.map(record => {
       const type = record.is_full_tank ? 'Full tank' : 'Partial fill-up';
       const details = [
         formatDate(record.date),
-        `${Number(record.odometer).toLocaleString()} km`,
+        `${numberFormatter.format(Number(record.odometer))} km`,
         `${Number(record.liters).toFixed(2)} L`,
         escapeHTML(record.fuel_type || 'Fuel'),
         record.station ? escapeHTML(record.station) : ''
@@ -1212,7 +1210,7 @@ hr { border-color:#283744 !important; }
     if (odometer < previousReading) {
       showMessage(
         'fuelMessage',
-        `This reading is lower than your previous recorded odometer (${previousReading.toLocaleString()} km). Check the number before saving.`,
+        `This reading is lower than your previous recorded odometer (${numberFormatter.format(previousReading)} km). Check the number before saving.`,
         'error'
       );
       return;
