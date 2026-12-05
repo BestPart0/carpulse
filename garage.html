@@ -1181,6 +1181,12 @@ window.carpulseSupabase = window.supabase.createClient(
   let maintenanceRecords = [];
   let editingCarId = null;
   let authMode = 'login';
+  const dateFormatter = new Intl.DateTimeFormat(undefined, {
+    day: 'numeric', month: 'short', year: 'numeric'
+  });
+  const numberFormatter = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 2
+  });
 
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;',
@@ -1195,18 +1201,12 @@ window.carpulseSupabase = window.supabase.createClient(
     const date = new Date(value + (String(value).length === 10 ? 'T00:00:00' : ''));
     return Number.isNaN(date.getTime())
       ? 'Not specified'
-      : date.toLocaleDateString(undefined, {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric'
-        });
+      : dateFormatter.format(date);
   };
 
   const formatMoney = (value) => {
     if (value === null || value === undefined || value === '') return '—';
-    return Number(value).toLocaleString(undefined, {
-      maximumFractionDigits: 2
-    }) + ' EGP';
+    return numberFormatter.format(Number(value)) + ' EGP';
   };
 
   function message(id, text, isError = false) {
@@ -1908,7 +1908,7 @@ if (healthSelect) {
           <p>${formatDate(record.service_date)}</p>
           <p class="sub">
             Mileage: ${record.mileage !== null && record.mileage !== ''
-              ? escapeHTML(Number(record.mileage).toLocaleString()) + ' km'
+              ? escapeHTML(numberFormatter.format(Number(record.mileage))) + ' km'
               : '—'}
             · Cost: ${formatMoney(record.cost)}
           </p>
@@ -2170,41 +2170,30 @@ function calculateFuelEconomy(records) {
     return new Date(a.created_at) - new Date(b.created_at);
   });
 
-  const fullTankRecords = sorted.filter(record => record.is_full_tank);
-
   const results = [];
   let previousFullTank = null;
+  let litersSinceFullTank = 0;
 
-  for (const record of fullTankRecords) {
-    if (!previousFullTank) {
-      previousFullTank = record;
-      continue;
-    }
+  for (const record of sorted) {
+    litersSinceFullTank += Number(record.liters);
 
-    const previousIndex = sorted.findIndex(
-      item => String(item.id) === String(previousFullTank.id)
-    );
+    if (!record.is_full_tank) continue;
 
-    const currentIndex = sorted.findIndex(
-      item => String(item.id) === String(record.id)
-    );
+    if (previousFullTank) {
+      const distance = Number(record.odometer) -
+        Number(previousFullTank.odometer);
 
-    const distance = Number(record.odometer) -
-      Number(previousFullTank.odometer);
-
-    const litersUsed = sorted
-      .slice(previousIndex + 1, currentIndex + 1)
-      .reduce((total, item) => total + Number(item.liters), 0);
-
-    if (distance > 0 && litersUsed > 0) {
-      results.push({
-        distance,
-        liters: litersUsed,
-        economy: distance / litersUsed
-      });
+      if (distance > 0 && litersSinceFullTank > 0) {
+        results.push({
+          distance,
+          liters: litersSinceFullTank,
+          economy: distance / litersSinceFullTank
+        });
+      }
     }
 
     previousFullTank = record;
+    litersSinceFullTank = 0;
   }
 
   return results;
@@ -2271,7 +2260,7 @@ function renderFuelTracker() {
   spendingElement.textContent = formatMoney(spending);
 
   distanceElement.textContent =
-    Math.round(totalDistance).toLocaleString() + ' km';
+    numberFormatter.format(Math.round(totalDistance)) + ' km';
 
   if (!fuelRecords.length) {
     historyElement.innerHTML = `
@@ -2284,12 +2273,6 @@ function renderFuelTracker() {
   }
 
   historyElement.innerHTML = fuelRecords.map(record => {
-    const economy = calculations.find(item =>
-      String(item.distance) &&
-      String(item.liters) &&
-      item.recordId === record.id
-    );
-
     return `
       <article class="fuel-record">
         <div>
@@ -2302,7 +2285,7 @@ function renderFuelTracker() {
 
           <p>
             Odometer:
-            ${escapeHTML(Number(record.odometer).toLocaleString())} km
+            ${escapeHTML(numberFormatter.format(Number(record.odometer)))} km
           </p>
 
           <p>
