@@ -55,7 +55,7 @@ function renderUsers(users){showTable($('usersTable'),users,6,(tr,u)=>{cell(tr,u
 function renderCars(cars){showTable($('vehiclesTable'),cars,5,(tr,c)=>{cell(tr,`${safe(c.make)} ${safe(c.model)}`);cell(tr,c.year);cell(tr,c.engine);cell(tr,c.nickname);cell(tr,c.user_id)})}
 function renderAnalytics(){
  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({date:d,label:d.toLocaleDateString(undefined,{weekday:'short'}),count:0})}
- allDiagnoses.forEach(x=>{const d=new Date(x.created_at);const found=days.find(y=>y.date.toDateString()===d.toDateString());if(found)found.count++});
+ const countsByDate=new Map(days.map(day=>[day.date.toDateString(),day]));allDiagnoses.forEach(x=>{const day=countsByDate.get(new Date(x.created_at).toDateString());if(day)day.count++});
  const max=Math.max(1,...days.map(x=>x.count)),chart=$('diagnosisChart');chart.replaceChildren();
  days.forEach(x=>{const col=document.createElement('div');col.className='chart-col';const n=document.createElement('div');n.className='chart-value';n.textContent=x.count;const bar=document.createElement('div');bar.className='chart-bar';bar.style.height=`${Math.max(3,x.count/max*125)}px`;bar.title=`${x.label}: ${x.count}`;const label=document.createElement('div');label.className='chart-label';label.textContent=x.label;col.append(n,bar,label);chart.appendChild(col)});
  const map=new Map();allDiagnoses.forEach(x=>{const raw=String(x.symptoms||'').trim();if(!raw)return;const key=raw.toLowerCase(),item=map.get(key)||{label:raw,count:0};item.count++;map.set(key,item)});
