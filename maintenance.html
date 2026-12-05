@@ -660,7 +660,7 @@ hr { border-color:#283744 !important; }
 
     const {data,error} = await db
       .from('maintenance_records')
-      .select('*')
+      .select('id,service_type,service_date,mileage,cost,notes,next_service_date,next_service_mileage')
       .eq('user_id',currentUser.id)
       .eq('car_id',selectedCarId())
       .order('service_date',{ascending:false})
